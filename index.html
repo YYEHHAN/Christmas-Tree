@@ -375,8 +375,9 @@ const noelPhotoFrames = (() => {
   const TAU = Math.PI * 2;
   const LANDING = 0.70;
   const BOUNCE_DURATION = 0.44;
-  const OPEN_END = LANDING + 0.30;
-  const START = OPEN_END + 0.30;
+  const OPEN_START = LANDING + BOUNCE_DURATION;
+  const OPEN_END = OPEN_START + 0.30;
+  const START = 1.24;
   const APEX = 3.94;
   const IMPACT = 4.96;
   const STORM_START = 5.10;
@@ -385,10 +386,11 @@ const noelPhotoFrames = (() => {
   const GUIDE_START = 5.62;
   const COLOR_SWEEP_START = 6.34;
   const COLOR_SWEEP_END = 8.48;
-  const COLORS_END = 9.90;
-  const RIBBON_END = 11.61;
-  const HEART_START = GATHER_END;
-  const HEART_END = HEART_START + 0.8;
+  const RIBBON_START = 7.40;
+  const RIBBON_END = 9.55;
+  // 光带接近树顶时点亮爱心，光带收尾后再让心形脉冲渐渐平息。
+  const HEART_START = RIBBON_END - 0.40;
+  const HEART_END = HEART_START + 0.625;
   const END = RIBBON_END + 1.35;
   const IMPACT_Y = 0.10;
   const IMPACT_Z = 0.10;
@@ -404,7 +406,7 @@ const noelPhotoFrames = (() => {
   const fireworks = template === 'fireworks' ? noelFireworks : null;
   const nonHeartTemplate = Boolean(silver || fireworks);
   const ready = fireworks?.ready ?? silver?.timing.ready ?? END;
-  const silverTiming = silver?.timing ?? { launch: START, summit: APEX, chase: COLORS_END, beadTravel: 1 };
+  const silverTiming = silver?.timing ?? { launch: START, summit: APEX, chase: RIBBON_START, beadTravel: 1 };
   const silverTime = name => silverTiming[name].toFixed(2);
   const PINK = new THREE.Color(0xff9ed2);
   const HEART = new THREE.Color(0xffa9d3);
@@ -572,7 +574,7 @@ const noelPhotoFrames = (() => {
         float t = stage(${silverTime('launch')}, ${silverTime('summit')});
         return mix(t, smoothstep(0.0, 1.0, t), 0.36);
       }
-      return smoothstep(0.0, 1.0, stage(${COLORS_END}, ${RIBBON_END})) * 1.055;
+      return smoothstep(0.0, 1.0, stage(${RIBBON_START}, ${RIBBON_END})) * 1.055;
     }
 
     float tipLightLevel() {
@@ -1881,9 +1883,10 @@ const noelPhotoFrames = (() => {
     emberPositions.needsUpdate = true;
   }
 
-  function animateGift(elapsed, sinceLanding) {
+  function animateGift(elapsed) {
+    const sinceLanding = elapsed - LANDING;
     const smooth = THREE.MathUtils.smoothstep;
-    const open = smooth(elapsed, LANDING, OPEN_END);
+    const open = smooth(elapsed, OPEN_START, OPEN_END);
     const fall = Math.min(1, elapsed / LANDING);
     // 盒底贴地受压，随后弹起，二次触地时轻压一下再恢复。
     const lift = THREE.MathUtils.clamp((sinceLanding - 0.09) / 0.25, 0, 1);
@@ -1910,7 +1913,7 @@ const noelPhotoFrames = (() => {
 
   function animateHeartPhotos(elapsed) {
     const { lerp, smoothstep } = THREE.MathUtils;
-    const ribbonFront = 1.055 * smoothstep(elapsed, COLORS_END, RIBBON_END);
+    const ribbonFront = 1.055 * smoothstep(elapsed, RIBBON_START, RIBBON_END);
     for (const { holder, height } of heartPhotos) {
       const appear = smoothstep(ribbonFront, height + 0.018, height + 0.105);
       holder.visible = appear > 0;
@@ -2019,10 +2022,7 @@ const noelPhotoFrames = (() => {
     motion.value = reducedMotion.matches && !replaying ? 0 : 1;
     clock.value = motion.value ? (now - start) / 1000 : 0;
     sceneYaw.value = noelInput.yaw * 0.73 + 0.27 * Math.sin(clock.value * 0.30);
-    // 回弹期间暂停开盖及后续特效的时间轴，粒子环境仍正常流动。
-    const sinceLanding = motion.value ? clock.value - LANDING : BOUNCE_DURATION;
-    const bounceTime = THREE.MathUtils.clamp(sinceLanding, 0, BOUNCE_DURATION);
-    intro.value = motion.value ? clock.value - bounceTime : ready;
+    intro.value = motion.value ? clock.value : ready;
     const elapsed = intro.value;
     if (fireworks || Math.abs(appliedZoom - noelInput.zoom) > 0.0001 ||
         Math.abs(appliedPitch - noelInput.pitch) > 0.0001) updateCamera();
@@ -2046,7 +2046,7 @@ const noelPhotoFrames = (() => {
       renderLights();
       return;
     }
-    animateGift(elapsed, sinceLanding);
+    animateGift(elapsed);
     if (heartPhotos.length) animateHeartPhotos(elapsed);
     meteor.visible = elapsed >= START && elapsed < IMPACT + 0.36;
     impact.visible = elapsed >= IMPACT && elapsed < IMPACT + 1.1;
@@ -2054,7 +2054,7 @@ const noelPhotoFrames = (() => {
     body.visible = elapsed >= GATHER_START;
     guide.visible = elapsed >= GUIDE_START && elapsed < COLOR_SWEEP_END + 0.16;
     floor.visible = elapsed >= STORM_START;
-    ribbon.visible = elapsed >= COLORS_END;
+    ribbon.visible = elapsed >= RIBBON_START;
     heart.visible = elapsed >= HEART_START;
     tipLight.visible = heart.visible;
     cometCore.visible = meteor.visible;
